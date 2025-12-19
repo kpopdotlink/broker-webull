@@ -1,0 +1,24 @@
+{
+    "id": "broker-webull",
+    "name": "Webull Broker",
+    "version": "0.1.0",
+    "description": "Webull broker integration plugin.",
+    "type": "broker",
+    "permissions": [
+        "broker:read",
+        "broker:trade",
+        "secrets:read",
+        "network:https"
+    ],
+    "allowed_hosts": [
+        "userapi.webull.com",
+        "tradeapi.webull.com",
+        "quoteapi.webull.com",
+        "securitiesapi.webull.com"
+    ],
+    "core": {
+        "min": "0.1.0"
+    },
+    "entry_point": "broker_webull.wasm",
+    "api_version": "0.3.0"
+}
