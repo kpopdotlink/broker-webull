@@ -2,7 +2,7 @@
 //!
 //! Implements Webull's authentication and trading API endpoints.
 
-use crate::http::{HttpMethod, HttpRequest, execute};
+use crate::http::{execute, HttpMethod, HttpRequest};
 use chrono::Utc;
 use models::order::{Order, OrderRequest, OrderSide, OrderStatus, OrderType};
 use models::portfolio::{AccountBalance, AccountSummary, Position};
@@ -82,8 +82,7 @@ impl WebullClient {
             headers.insert("t_token".to_string(), token.clone());
         }
 
-        let body_str = serde_json::to_string(body)
-            .map_err(|e| e.to_string())?;
+        let body_str = serde_json::to_string(body).map_err(|e| e.to_string())?;
 
         let response = execute(HttpRequest {
             method: HttpMethod::Post,
@@ -147,7 +146,10 @@ impl WebullClient {
                 updated_at: Utc::now(),
                 extensions: acct.broker_account_id.map(|id| {
                     let mut map = HashMap::new();
-                    map.insert("broker_account_id".to_string(), serde_json::Value::String(id));
+                    map.insert(
+                        "broker_account_id".to_string(),
+                        serde_json::Value::String(id),
+                    );
                     map
                 }),
             });
@@ -156,7 +158,10 @@ impl WebullClient {
         Ok(result)
     }
 
-    fn get_account_details(&self, account_id: &str) -> Result<(AccountBalance, Vec<Position>), String> {
+    fn get_account_details(
+        &self,
+        account_id: &str,
+    ) -> Result<(AccountBalance, Vec<Position>), String> {
         #[derive(Deserialize)]
         struct AccountDetails {
             #[serde(rename = "netLiquidation")]
@@ -193,9 +198,8 @@ impl WebullClient {
         let url = format!("{}/v2/home/{}?withPosition=true", TRADE_API_URL, account_id);
         let details: AccountDetails = self.api_get(&url)?;
 
-        let parse_amount = |s: Option<String>| -> f64 {
-            s.and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0)
-        };
+        let parse_amount =
+            |s: Option<String>| -> f64 { s.and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0) };
 
         let balance = AccountBalance {
             currency: details.currency.unwrap_or_else(|| "USD".to_string()),
@@ -205,7 +209,9 @@ impl WebullClient {
             locked_cash: 0.0,
         };
 
-        let positions = details.positions.unwrap_or_default()
+        let positions = details
+            .positions
+            .unwrap_or_default()
             .into_iter()
             .filter_map(|p| {
                 let symbol = p.ticker?.symbol?;
@@ -300,10 +306,13 @@ impl WebullClient {
 
         let success = resp.success.unwrap_or(false);
         if !success {
-            return Err(resp.msg.unwrap_or_else(|| "Order placement failed".to_string()));
+            return Err(resp
+                .msg
+                .unwrap_or_else(|| "Order placement failed".to_string()));
         }
 
-        let order_id = resp.order_id
+        let order_id = resp
+            .order_id
             .map(|id| id.to_string())
             .unwrap_or_else(|| format!("WB{:016x}", rand::random::<u64>()));
 
@@ -317,7 +326,10 @@ impl WebullClient {
             average_filled_price: None,
             extensions: Some({
                 let mut map = HashMap::new();
-                map.insert("ticker_id".to_string(), serde_json::Value::Number(ticker_id.into()));
+                map.insert(
+                    "ticker_id".to_string(),
+                    serde_json::Value::Number(ticker_id.into()),
+                );
                 map
             }),
             persona_id: order.persona_id.clone(),
@@ -335,13 +347,13 @@ impl WebullClient {
 
         let url = format!(
             "{}/search/pc/tickers?keyword={}&pageIndex=1&pageSize=5",
-            QUOTE_API_URL,
-            symbol
+            QUOTE_API_URL, symbol
         );
 
         let results: Vec<SearchResult> = self.api_get(&url)?;
 
-        results.into_iter()
+        results
+            .into_iter()
             .find(|r| r.symbol.eq_ignore_ascii_case(symbol))
             .map(|r| r.ticker_id)
             .ok_or_else(|| format!("Symbol not found: {}", symbol))

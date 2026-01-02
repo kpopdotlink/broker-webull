@@ -7,6 +7,9 @@
 //! ## Authentication
 //! Webull uses device ID + trade PIN based authentication.
 
+// Allow dead_code for structs/fields prepared for future API integration
+#![allow(dead_code)]
+
 mod http;
 mod webull;
 
@@ -15,13 +18,13 @@ use std::collections::HashMap;
 use std::slice;
 use std::sync::Mutex;
 
-use webull::WebullClient;
 use models::order::{Order, OrderStatus};
-use models::portfolio::{AccountBalance, AccountSummary, Position};
+use models::portfolio::{AccountBalance, AccountSummary};
 use plugin_api::{
     GetAccountsRequest, GetAccountsResponse, GetPositionsRequest, GetPositionsResponse,
     SubmitOrderRequest, SubmitOrderResponse,
 };
+use webull::WebullClient;
 
 // --- State Management ---
 
@@ -61,7 +64,7 @@ pub extern "C" fn alloc(len: i32) -> i32 {
 pub extern "C" fn initialize(ptr: i32, len: i32) -> u64 {
     let config_json: serde_json::Value = parse_request(ptr, len);
 
-    let mut state = STATE.lock().unwrap();
+    let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
 
     // Parse configuration from secrets
     let device_id = config_json
@@ -94,12 +97,7 @@ pub extern "C" fn initialize(ptr: i32, len: i32) -> u64 {
     let has_token = access_token.is_some();
 
     if has_token {
-        let client = WebullClient::new(
-            device_id,
-            access_token.unwrap(),
-            trade_token,
-            account_id,
-        );
+        let client = WebullClient::new(device_id, access_token.unwrap(), trade_token, account_id);
         state.client = Some(client);
 
         serialize_response(&serde_json::json!({
@@ -120,13 +118,15 @@ pub extern "C" fn initialize(ptr: i32, len: i32) -> u64 {
 pub extern "C" fn get_accounts(ptr: i32, len: i32) -> u64 {
     let _req: GetAccountsRequest = parse_request(ptr, len);
 
-    let state = STATE.lock().unwrap();
+    let state = STATE.lock().unwrap_or_else(|e| e.into_inner());
 
     let client = match state.client.as_ref() {
         Some(c) => c,
         None => {
             return serialize_response(&GetAccountsResponse {
-                accounts: vec![create_error_account("Plugin not initialized or login not completed")],
+                accounts: vec![create_error_account(
+                    "Plugin not initialized or login not completed",
+                )],
             });
         }
     };
@@ -150,7 +150,7 @@ pub extern "C" fn get_accounts(ptr: i32, len: i32) -> u64 {
 pub extern "C" fn get_positions(ptr: i32, len: i32) -> u64 {
     let req: GetPositionsRequest = parse_request(ptr, len);
 
-    let state = STATE.lock().unwrap();
+    let state = STATE.lock().unwrap_or_else(|e| e.into_inner());
 
     let client = match state.client.as_ref() {
         Some(c) => c,
@@ -175,7 +175,7 @@ pub extern "C" fn get_positions(ptr: i32, len: i32) -> u64 {
 #[no_mangle]
 pub extern "C" fn submit_order(ptr: i32, len: i32) -> u64 {
     let req: SubmitOrderRequest = parse_request(ptr, len);
-    let mut state = STATE.lock().unwrap();
+    let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
 
     let client = match state.client.as_ref() {
         Some(c) => c,
@@ -256,7 +256,10 @@ fn create_error_order(req: &SubmitOrderRequest, error: &str) -> Order {
         filled_quantity: 0.0,
         extensions: Some({
             let mut map = HashMap::new();
-            map.insert("error".to_string(), serde_json::Value::String(error.to_string()));
+            map.insert(
+                "error".to_string(),
+                serde_json::Value::String(error.to_string()),
+            );
             map
         }),
         persona_id: req.order.persona_id.clone(),
